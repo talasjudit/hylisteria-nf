@@ -3,23 +3,13 @@
 ## Project Goal
 
 A **Nextflow DSL2 pipeline** for hybrid assembly of Listeria (and other bacterial)
-genomes using Illumina short reads and Oxford Nanopore long reads. Target
-repository: `github.com/talasjudit/hylisteria-nf`.
+genomes using Illumina short reads and Oxford Nanopore long reads.
 
-The pipeline was converted from a working SLURM bash pipeline (BSUP-2555) and is
-now a fully structured Nextflow project. A three-mode assembly strategy has been
-implemented (unicycler / flye_unicycler / flye_polypolish) plus post-assembly
+Three assembly modes (unicycler / flye_unicycler / flye_polypolish) plus post-assembly
 chromosome reorientation (dnaapler), circularity reporting, and reference comparison
-(dnadiff × 2 + POLISHING_SUMMARY in flye_polypolish mode). All three modes passed
-integration testing on BL07-034 (2026-03-25).
+(dnadiff + POLISHING_SUMMARY in flye_polypolish mode).
 
-**Nextflow 26 / strict-syntax upgrade (2026-07-16):** CI began failing when
-`nf-core/setup-nextflow` started installing Nextflow 26.04.x, which makes the strict
-syntax parser the default. The pipeline was migrated to compile and run cleanly under
-it: `check_max()` → `resourceLimits`, top-level script statements removed, event
-handlers moved to config, and all 18 test scripts modernized (stale `assembly_hybrid`
-test deleted). Whole-repo `nextflow lint` is now error-free (was 58 errors) and all 3
-modes pass `-stub -profile ci` on 26.04.6. Minimum Nextflow is now **>=24.04.0**. See
+Migrated to the strict Nextflow syntax parser; minimum version **>=24.04.0**. See
 the "Nextflow language level" architecture note and the strict-parser gotchas below.
 
 ---
@@ -319,104 +309,6 @@ The intended end-state is **frozen and pinned**:
 
 ---
 
-## What Has Been Implemented
-
-### Core pipeline (complete)
-- [x] `main.nf` single entry workflow: help, version, `--install`, pipeline routing
-- [x] `nextflow.config` — `assembly_mode` enum, `reference` param, all profiles
-- [x] `nextflow_schema.json` — enum validation for `assembly_mode`, `reference` field
-- [x] `workflows/install.nf` — all 12 containers with real URLs + storeDir caching
-- [x] `workflows/main.nf` — 3-mode branching, Flye conditional, dnaapler + dnadiff + circularity check wired in
-- [x] nf-schema plugin (`nf-schema@2.0.0`) for samplesheet validation
-
-### Modules (15 total)
-- [x] `fastp.nf` — Illumina QC + trimming
-- [x] `porechop_abi.nf` — Nanopore adapter removal
-- [x] `filtlong.nf` — Nanopore quality filtering
-- [x] `coverage_check.nf` — Coverage validation gate
-- [x] `circularity_check.nf` — Circularity report; auto-detects Unicycler/Flye format; TSV has embedded MultiQC headers; integration-tested
-- [x] `flye.nf` — Long-read assembly; publishes info + log only (no FASTA); integration-tested
-- [x] `unicycler.nf` — Hybrid assembly; publishes GFA + log only (no FASTA); integration-tested
-- [x] `bwa_mem.nf` — BWA index + mem -a (R1/R2 independently); pre-processing for Polypolish; tested
-- [x] `polypolish.nf` — Illumina polishing of Flye assembly; integration-tested
-- [x] `dnaapler.nf` — Chromosome reorientation; output path confirmed flat; integration-tested
-- [x] `dnadiff.nf` — Used via DNADIFF_DRAFT + DNADIFF_POLISHED aliases; generates `*_dnadiff_mqc.tsv`; integration-tested
-- [x] `polishing_summary.nf` — Joins both dnadiff reports; before/after TSV with IMPROVED/UNCHANGED/WORSE; MultiQC-compatible; integration-tested
-- [x] `checkm2.nf` — Assembly completeness/contamination; integration-tested
-- [x] `quast.nf` — Assembly statistics; integration-tested
-- [x] `multiqc.nf` — Aggregated QC report; integration-tested
-
-### Subworkflows (6 total)
-- [x] `input_check.nf`
-- [x] `qc_nanopore.nf`
-- [x] `assembly_unicycler.nf` — new
-- [x] `assembly_flye_unicycler.nf` — new
-- [x] `assembly_polypolish.nf` — new
-- [x] `qc_assembly.nf`
-
-### Configuration
-- [x] `conf/base.config` — resource blocks for all 16 processes (including BWA_MEM and both DNADIFF aliases)
-- [x] `conf/slurm.config`, `conf/qib.config` (unified `qib-compute` queue), `conf/local.config`
-- [x] `conf/test.config` — all modules included in selectors; BWA_MEM in heavy group
-
-### CI/CD
-- [x] `.github/workflows/ci.yml` — matrix stub-run across all 3 assembly modes; `ci` profile in nextflow.config (local executor, singularity disabled)
-
-### Tests
-- [x] Module tests: fastp, porechop_abi, filtlong, coverage_check (+ fail.config), flye, unicycler, bwa_mem, polypolish, dnaapler, dnadiff, circularity_check, polishing_summary (IMPROVED/UNCHANGED/WORSE cases), checkm2, quast
-- [x] Subworkflow tests: input_check, qc_nanopore, qc_assembly, assembly_unicycler, assembly_flye_unicycler, assembly_polypolish
-- [x] Test data committed: test_flye_info.txt, test_unicycler_assembly.fasta, test_flye_draft.report, test_polypolish.report, test_R1_small.fastq.gz, test_R2_small.fastq.gz
-
-### Documentation
-- [x] `docs/parameters.md` — `--assembly_mode`, `--reference` documented; stale params fixed
-- [x] `docs/usage.md` — full 3-mode section with comparison table; install command fixed
-- [x] `docs/output.md` — rewritten for all current publishDir paths, modes, and circularity reports
-- [x] `README.md` — mermaid diagram updated for 3 modes, repo URL and install command fixed
-
-### Nextflow 26 / strict-parser compatibility (complete, 2026-07-16)
-- [x] `conf/base.config`, `conf/test.config`, `nextflow.config` — `check_max()` → `resourceLimits`
-- [x] `main.nf` — help/version guards moved into entry workflow; `helpMessage()` function
-- [x] `workflows/install.nf` — container catalogue as `containerList()` function
-- [x] `workflows/main.nf` + `nextflow.config` — event handlers relocated to config (println-based)
-- [x] `tests/**` — all 18 module/subworkflow test scripts modernized; stale `assembly_hybrid` deleted
-- [x] Nextflow floor raised to `>=24.04.0` (manifest, CI pin, README badge, docs/usage.md)
-- [x] Whole-repo `nextflow lint` error-free (was 58); all 3 modes pass `-stub -profile ci` on 26.04.6
-
----
-
-## What's Left To Do
-
-### Test infrastructure
-- [x] Integration test passed on QIB HPC — all 3 modes (BL07-034, 2026-03-25)
-- [x] Module tests for all new modules (bwa_mem, circularity_check, dnaapler, dnadiff, polypolish, polishing_summary)
-- [x] Subworkflow tests for assembly_unicycler, assembly_flye_unicycler, assembly_polypolish
-- [x] CI/CD — GitHub Actions stub-run matrix, all 3 modes
-- [ ] Integration test for new MultiQC sections (circularity, dnadiff x2, polishing_summary) — re-running with `-resume` (in progress 2026-03-26)
-- [ ] assembly_unicycler and assembly_flye_unicycler subworkflow tests require full-size raw reads — download with `bash tests/data/download_test_data.sh`
-
-### Resource tuning (after first real runs)
-- `BWA_MEM`: currently 8 CPUs / 16 GB / 4h — tune after testing
-- `POLYPOLISH`: currently 8 CPUs / 16 GB / 4h — tune after testing
-- `DNAAPLER`: currently 4 CPUs / 8 GB / 1h — likely fine
-- `DNADIFF_DRAFT` / `DNADIFF_POLISHED`: currently 4 CPUs / 8 GB / 2h — likely fine
-
-### Other minor items
-- [ ] MultiQC native support for Filtlong logs: verify `filtlong` sp: entry works in v1.31
-- [ ] MultiQC Porechop ABI: no native module; consider custom content section if needed
-- [ ] Consider publishDir for Filtlong/Porechop output reads (currently only logs published)
-
-### Optional modernization (intentionally declined — see "Maintenance posture")
-Non-fatal and deliberately NOT done for this frozen artifact. Listed only so a future
-maintainer who revives the pipeline knows what's outstanding:
-- [ ] Clear remaining `nextflow lint` **warnings** (131): `Channel` → `channel`, explicit
-      closure params, unused subworkflow inputs (prefix `_`). Non-fatal; prerequisite for static typing.
-- [ ] Migrate `publishDir` → the workflow **output DSL** (`publish:` + `output {}`, stable
-      in 25.10). `publishDir` is supported-but-being-deprecated; not flagged by lint in 26.04.6.
-- [ ] Adopt **static typing** (records, typed I/O; opt-in `nextflow.enable.types`, NF 26.04). Largest effort.
-- [ ] Replace config-based event handlers with a plugin (removes the "config workflow handlers deprecated" warning).
-
----
-
 ## Gotchas and Known Issues
 
 ### Stub run: COVERAGE_CHECK stub writes "Status: PASSED"
@@ -516,56 +408,12 @@ elsewhere breaks it — `${projectDir}` would be more robust (not changed yet).
 
 ---
 
-## Key Parameters
-
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `--input` | (required) | Samplesheet CSV path |
-| `--outdir` | `results` | Output directory |
-| `--assembly_mode` | `unicycler` | Assembly strategy: `unicycler` \| `flye_unicycler` \| `flye_polypolish` |
-| `--genome_size` | `3m` | Expected genome size (for Flye and coverage check) |
-| `--reference` | `null` | Reference FASTA for dnadiff (flye_polypolish only, optional) |
-| `--min_read_length` | `6000` | Filtlong minimum read length |
-| `--filtlong_keep_percent` | `95` | Filtlong quality filter |
-| `--min_illumina_coverage` | `30` | Coverage gate threshold (Illumina) |
-| `--min_nanopore_coverage` | `20` | Coverage gate threshold (Nanopore) |
-| `--singularity_cachedir` | `${launchDir}/singularity_cache` | Container cache |
-| `--max_cpus` | `12` | Max CPUs per process |
-| `--max_memory` | `128.GB` | Max memory per process |
-| `--max_time` | `24.h` | Max time per process |
-
----
-
-## Resource Allocations (from conf/base.config)
-
-| Process | CPUs | Memory | Time | Notes |
-|---------|------|--------|------|-------|
-| FASTP | 6 × attempt | 16 GB × attempt | 4h × attempt | |
-| PORECHOP_ABI | 6 × attempt | 16 GB × attempt | 4h × attempt | |
-| FILTLONG | 4 | 8 GB × attempt | 2h | Single-threaded |
-| COVERAGE_CHECK | 1 (default) | 4 GB (default) | 1h (default) | |
-| CIRCULARITY_CHECK | 1 | 1 GB | 30m | Minimal; bash/awk on small files |
-| FLYE | 12 × attempt | 32 GB × attempt | 24h × attempt | |
-| UNICYCLER | 12 × attempt | 32 GB × attempt | 24h × attempt | |
-| BWA_MEM | 8 × attempt | 16 GB × attempt | 4h × attempt | Two calls (R1/R2 independently); TODO: tune |
-| POLYPOLISH | 8 × attempt | 16 GB × attempt | 4h × attempt | TODO: tune |
-| DNAAPLER | 4 | 8 GB × attempt | 1h | Fast; MMseqs2 protein search |
-| DNADIFF_DRAFT | 4 | 8 GB × attempt | 2h | Flye draft vs reference |
-| DNADIFF_POLISHED | 4 | 8 GB × attempt | 2h | Polypolish output vs reference |
-| POLISHING_SUMMARY | 1 | 1 GB | 30m | bash/awk on two report files |
-| CHECKM2 | 8 × attempt | 16 GB × attempt | 6h × attempt | |
-| QUAST | 4 | 8 GB × attempt | 2h | |
-| MULTIQC | 4 | 8 GB × attempt | 2h | |
-
----
-
 ## Background Context
 
 ### Why three assembly paths
 
-Investigation of 4 failed circularisation samples (BL86-009, BL86-012, BL87-019,
-BL87-023) showed that high-copy-number repeats in the SPAdes short-read graph
-prevented Unicycler from bridging and circularising. Flye alone circularised all 4
+Some samples failed circularisation because high-copy-number repeats in the SPAdes
+short-read graph prevented Unicycler from bridging. Flye alone circularised these
 cleanly. The `--existing_long_read_assembly` mode (Flye+Unicycler scaffold)
 provided little to no improvement for these cases.
 
